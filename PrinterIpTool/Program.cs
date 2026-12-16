@@ -4,11 +4,13 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Management;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -46,8 +48,12 @@ namespace PrinterIpTool
         #region 界面布局
         private void InitializeComponent()
         {
+            const int WinW = 720;                 // 较 662 略加宽，列表可显示更长打印机名
+            const int RightEdge = WinW - 32;      // 内容区右边界（窗口边框 16 + 右边距 16）
+            const int ContentW = RightEdge - 16;  // 内容宽度（左边距 16）
+
             this.Text = "网络打印机 IP 修改工具 - 开发者：任我行电脑工作室 微信号：RWXPC8";
-            this.Size = new Size(662, 470);
+            this.Size = new Size(WinW, 470);
             // 禁止调整窗口大小：固定单线边框 + 禁用最大化 + 锁定最小/最大尺寸
             this.FormBorderStyle = FormBorderStyle.FixedSingle;
             this.MaximizeBox = false;
@@ -78,7 +84,7 @@ namespace PrinterIpTool
             this.lblStartType.ForeColor = ColMuted;
             this.btnCheckSpooler = new Button();
             this.btnCheckSpooler.Text = "检查并启动服务";
-            this.btnCheckSpooler.Location = new Point(480, 12);
+            this.btnCheckSpooler.Location = new Point(RightEdge - 150, 12);
             StyleButton(this.btnCheckSpooler, false, 150, 32);
             this.btnCheckSpooler.Click += BtnCheckSpooler_Click;
 
@@ -97,19 +103,19 @@ namespace PrinterIpTool
             this.chkShowAll.CheckedChanged += (s, e) => LoadPrinters();
             this.btnRefresh = new Button();
             this.btnRefresh.Text = "刷新列表";
-            this.btnRefresh.Location = new Point(338, 53);
+            this.btnRefresh.Location = new Point(RightEdge - 294, 53);
             StyleButton(this.btnRefresh, false, 84, 30);
             this.btnRefresh.Click += BtnRefresh_Click;
             this.btnInstall = new Button();
             this.btnInstall.Text = "安装未列出打印机…";
-            this.btnInstall.Location = new Point(428, 53);
+            this.btnInstall.Location = new Point(RightEdge - 204, 53);
             StyleButton(this.btnInstall, false, 140, 30);
             this.btnInstall.Click += BtnInstall_Click;
             this.btnAbout = new Button();
             this.btnAbout.Text = "关于";
-            this.btnAbout.Location = new Point(574, 53);
+            this.btnAbout.Location = new Point(RightEdge - 56, 53);
             StyleButton(this.btnAbout, false, 56, 30);
-            this.btnAbout.Click += BtnAbout_Click;
+            this.btnAbout.Click += (s, e) => { using (var dlg = new AboutForm()) dlg.ShowDialog(this); };
 
             // ── 表格：白卡片 + 1px 描边容器，去原生行头与蓝色选中 ──
             this.grid = new DataGridView();
@@ -122,9 +128,9 @@ namespace PrinterIpTool
             this.grid.AllowUserToResizeRows = false;
             this.grid.RowHeadersVisible = false;
             this.grid.BackgroundColor = Color.White;
-            this.grid.GridColor = Color.FromArgb(228, 233, 240);
-            this.grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
-            this.grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            this.grid.GridColor = Color.FromArgb(210, 218, 229);
+            this.grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
+            this.grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
             this.grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             this.grid.ColumnHeadersHeight = 34;
             this.grid.EnableHeadersVisualStyles = false;
@@ -146,8 +152,8 @@ namespace PrinterIpTool
             this.grid.Columns.Add("colIp", "当前 IP");
             this.grid.Columns.Add("colType", "类型");
             this.grid.Columns.Add("colDefault", "默认");
-            this.grid.Columns["colName"].Width = 230;
-            this.grid.Columns["colPort"].Width = 105;
+            this.grid.Columns["colName"].Width = 300;
+            this.grid.Columns["colPort"].Width = 110;
             this.grid.Columns["colIp"].Width = 115;
             this.grid.Columns["colType"].Width = 90;
             this.grid.Columns["colDefault"].Width = 52;
@@ -159,7 +165,7 @@ namespace PrinterIpTool
             this.grid.SelectionChanged += Grid_SelectionChanged;
             var gridPanel = new Panel();
             gridPanel.Location = new Point(16, 90);
-            gridPanel.Size = new Size(614, 166);
+            gridPanel.Size = new Size(ContentW, 166);
             gridPanel.BackColor = ColBorder;
             gridPanel.Padding = new Padding(1);
             gridPanel.Controls.Add(this.grid);
@@ -173,18 +179,18 @@ namespace PrinterIpTool
             this.Label3.ForeColor = ColInk;
             this.txtNewIp = new TextBox();
             this.txtNewIp.Location = new Point(250, 269);
-            this.txtNewIp.Size = new Size(136, 28);
+            this.txtNewIp.Size = new Size(160, 28);
             this.txtNewIp.Font = new Font("微软雅黑", 10.5F);
             this.txtNewIp.MaxLength = 15;
             this.btnApplyIp = new Button();
             this.btnApplyIp.Text = "保存修改";
-            this.btnApplyIp.Location = new Point(396, 267);
+            this.btnApplyIp.Location = new Point(RightEdge - 236, 267);
             StyleButton(this.btnApplyIp, true, 104, 34);
             this.btnApplyIp.Enabled = false;
             this.btnApplyIp.Click += BtnSave_Click;
             this.btnDefault = new Button();
             this.btnDefault.Text = "设为默认打印机";
-            this.btnDefault.Location = new Point(506, 267);
+            this.btnDefault.Location = new Point(RightEdge - 124, 267);
             StyleButton(this.btnDefault, false, 124, 34);
             this.btnDefault.Enabled = false;
             this.btnDefault.Click += BtnDefault_Click;
@@ -198,7 +204,7 @@ namespace PrinterIpTool
             this.Label4.ForeColor = ColInk;
             this.txtLog = new RichTextBox();
             this.txtLog.Location = new Point(16, 335);
-            this.txtLog.Size = new Size(614, 78);
+            this.txtLog.Size = new Size(ContentW, 78);
             this.txtLog.ReadOnly = true;
             this.txtLog.BorderStyle = BorderStyle.None;
             this.txtLog.BackColor = ColLogBg;
@@ -216,17 +222,17 @@ namespace PrinterIpTool
         }
 
         // ── 设计令牌：统一色板，一处改动全局生效 ──
-        private static readonly Color ColBg = Color.FromArgb(244, 246, 250);
-        private static readonly Color ColInk = Color.FromArgb(43, 52, 64);
-        private static readonly Color ColMuted = Color.FromArgb(107, 118, 132);
-        private static readonly Color ColBorder = Color.FromArgb(216, 223, 233);
-        private static readonly Color ColAccent = Color.FromArgb(47, 111, 237);
-        private static readonly Color ColAccentHover = Color.FromArgb(35, 89, 198);
-        private static readonly Color ColAccentDown = Color.FromArgb(28, 74, 168);
-        private static readonly Color ColOk = Color.FromArgb(30, 142, 62);
-        private static readonly Color ColWarn = Color.FromArgb(183, 121, 31);
-        private static readonly Color ColDanger = Color.FromArgb(197, 48, 48);
-        private static readonly Color ColInfo = Color.FromArgb(29, 111, 191);
+        internal static readonly Color ColBg = Color.FromArgb(244, 246, 250);
+        internal static readonly Color ColInk = Color.FromArgb(43, 52, 64);
+        internal static readonly Color ColMuted = Color.FromArgb(107, 118, 132);
+        internal static readonly Color ColBorder = Color.FromArgb(216, 223, 233);
+        internal static readonly Color ColAccent = Color.FromArgb(47, 111, 237);
+        internal static readonly Color ColAccentHover = Color.FromArgb(35, 89, 198);
+        internal static readonly Color ColAccentDown = Color.FromArgb(28, 74, 168);
+        internal static readonly Color ColOk = Color.FromArgb(30, 142, 62);
+        internal static readonly Color ColWarn = Color.FromArgb(183, 121, 31);
+        internal static readonly Color ColDanger = Color.FromArgb(197, 48, 48);
+        internal static readonly Color ColInfo = Color.FromArgb(29, 111, 191);
         private static readonly Color ColLogBg = Color.FromArgb(32, 40, 54);
         private static readonly Color ColLogBody = Color.FromArgb(201, 212, 230);
         private static readonly Color ColLogTime = Color.FromArgb(135, 148, 168);
@@ -234,7 +240,7 @@ namespace PrinterIpTool
         private static readonly Color ColLogWarn = Color.FromArgb(240, 194, 75);
 
         /// <summary>统一按钮风格：主操作品牌蓝实心，次操作白底描边，含悬停/按下反馈</summary>
-        private static void StyleButton(Button b, bool primary, int w, int h)
+        internal static void StyleButton(Button b, bool primary, int w, int h)
         {
             b.Size = new Size(w, h);
             b.FlatStyle = FlatStyle.Flat;
@@ -350,16 +356,6 @@ namespace PrinterIpTool
                 Log(msg);
                 LoadPrinters();
             }
-        }
-
-        private void BtnAbout_Click(object s, EventArgs e)
-        {
-            MessageBox.Show(this,
-                "网络打印机 IP 修改工具\n版本：" + Application.ProductVersion + "\n\n" +
-                "功能：\n · 检查并启动/设自动 Print Spooler\n · 列出本地打印机（默认仅显示 TCP/IP 网络打印机）\n · 修改并保存端口 IP\n · 启动未列出打印机的安装程序\n\n" +
-                "版权：by 任我行电脑工作室\n" +
-                "适用 Windows 7 SP1 ~ Windows 11",
-                "关于", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void Grid_SelectionChanged(object s, EventArgs e)
@@ -677,6 +673,424 @@ namespace PrinterIpTool
             return true;
         }
         #endregion
+    }
+
+    /// <summary>
+    /// 「关于」对话框：显示版本与功能信息，并带一行「检查更新」。
+    /// 打开即自动请求 GitHub 最新 Release：一致→「已是最新版」（点击关闭）；不一致→「有新版本」（点击打开下载链接）；
+    /// 失败→「检查更新失败，点击重试」。
+    /// </summary>
+    public class AboutForm : Form
+    {
+        private enum CheckState { Checking, UpToDate, HasUpdate, Failed }
+
+        private CheckState _state = CheckState.Checking;
+        private string _downloadUrl = "";
+        private Label lblUpdateInfo;
+        private Button btnUpdate;
+
+        public AboutForm()
+        {
+            BuildUi();
+            this.Load += (s, e) => BeginCheck();
+        }
+
+        private void BuildUi()
+        {
+            Icon appIcon = null;
+            try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            if (appIcon != null) this.Icon = appIcon;
+
+            this.Text = "关于 - 网络打印机 IP 修改工具";
+            this.FormBorderStyle = FormBorderStyle.FixedDialog;
+            this.MaximizeBox = false;
+            this.MinimizeBox = false;
+            this.ShowInTaskbar = false;
+            this.StartPosition = FormStartPosition.CenterParent;
+            this.ClientSize = new Size(460, 436);
+            this.BackColor = MainForm.ColBg;
+            this.Font = new Font("微软雅黑", 9F);
+
+            var pic = new PictureBox();
+            pic.Location = new Point(24, 22);
+            pic.Size = new Size(48, 48);
+            pic.SizeMode = PictureBoxSizeMode.StretchImage;
+            try { pic.Image = new Icon(appIcon ?? SystemIcons.Application, 48, 48).ToBitmap(); } catch { }
+
+            var lblTitle = new Label();
+            lblTitle.Text = "网络打印机 IP 修改工具";
+            lblTitle.Font = new Font("微软雅黑", 13F, FontStyle.Bold);
+            lblTitle.ForeColor = MainForm.ColInk;
+            lblTitle.Location = new Point(86, 22);
+            lblTitle.AutoSize = true;
+
+            var lblVer = new Label();
+            lblVer.Text = "当前版本：" + Application.ProductVersion;
+            lblVer.ForeColor = MainForm.ColMuted;
+            lblVer.Location = new Point(88, 56);
+            lblVer.AutoSize = true;
+
+            var lblFeat = new Label();
+            lblFeat.Text = "功能：\n · 检查并启动 / 设为自动 Print Spooler\n · 列出本地打印机（默认仅显示 TCP/IP 网络打印机）\n · 修改并保存端口 IP（端口名保持原名）\n · 设为默认打印机、安装未列出打印机的驱动包\n · 检查更新（GitHub 发布的最新发行版）";
+            lblFeat.Location = new Point(24, 88);
+            lblFeat.Size = new Size(412, 122);
+            lblFeat.ForeColor = MainForm.ColInk;
+
+            var sep = new Panel();
+            sep.Location = new Point(24, 220);
+            sep.Size = new Size(412, 1);
+            sep.BackColor = MainForm.ColBorder;
+
+            var lblUpdate = new Label();
+            lblUpdate.Text = "检查更新";
+            lblUpdate.Font = new Font("微软雅黑", 9.75F, FontStyle.Bold);
+            lblUpdate.ForeColor = MainForm.ColInk;
+            lblUpdate.Location = new Point(24, 238);
+            lblUpdate.AutoSize = true;
+
+            btnUpdate = new Button();
+            btnUpdate.Text = "检查更新中…";
+            btnUpdate.Location = new Point(246, 240);
+            MainForm.StyleButton(btnUpdate, false, 190, 36);
+            btnUpdate.Enabled = false;
+            btnUpdate.Click += BtnUpdate_Click;
+
+            lblUpdateInfo = new Label();
+            lblUpdateInfo.Text = "正在连接 GitHub 获取最新发行版…";
+            lblUpdateInfo.ForeColor = MainForm.ColMuted;
+            lblUpdateInfo.Location = new Point(24, 284);
+            lblUpdateInfo.Size = new Size(412, 40);
+
+            var lblCopy = new Label();
+            lblCopy.Text = "© 2026 by 任我行电脑工作室 · 微信号：RWXPC8";
+            lblCopy.ForeColor = MainForm.ColInk;
+            lblCopy.Location = new Point(24, 332);
+            lblCopy.AutoSize = true;
+
+            var lblSys = new Label();
+            lblSys.Text = "适用 Windows 7 SP1 ~ Windows 11 · 依赖 .NET Framework 4.8";
+            lblSys.ForeColor = MainForm.ColMuted;
+            lblSys.Location = new Point(24, 354);
+            lblSys.AutoSize = true;
+
+            var btnClose = new Button();
+            btnClose.Text = "关闭";
+            btnClose.Location = new Point(348, 382);
+            MainForm.StyleButton(btnClose, false, 88, 32);
+            btnClose.Click += (s, e) => this.Close();
+            this.CancelButton = btnClose;
+
+            this.Controls.AddRange(new Control[] {
+                pic, lblTitle, lblVer, lblFeat, sep, lblUpdate, lblUpdateInfo, btnUpdate,
+                lblCopy, lblSys, btnClose });
+        }
+
+        private async void BeginCheck()
+        {
+            _state = CheckState.Checking;
+            _downloadUrl = "";
+            lblUpdateInfo.ForeColor = MainForm.ColMuted;
+            lblUpdateInfo.Text = "正在连接 GitHub 获取最新发行版…";
+            btnUpdate.Text = "检查更新中…";
+            btnUpdate.Enabled = false;
+            MainForm.StyleButton(btnUpdate, false, 190, 36);
+
+            UpdateChecker.Result r = await Task.Run(() => UpdateChecker.CheckLatest());
+            if (this.IsDisposed || this.Disposing) return;
+
+            if (!r.Success)
+            {
+                _state = CheckState.Failed;
+                lblUpdateInfo.ForeColor = MainForm.ColDanger;
+                lblUpdateInfo.Text = "未能获取最新版本：" + r.Error;
+                btnUpdate.Text = "检查更新失败，点击重试";
+                btnUpdate.Enabled = true;
+                MainForm.StyleButton(btnUpdate, false, 190, 36);
+                return;
+            }
+
+            _downloadUrl = r.DownloadUrl;
+            if (UpdateChecker.IsNewer(r.Tag, Application.ProductVersion))
+            {
+                _state = CheckState.HasUpdate;
+                lblUpdateInfo.ForeColor = MainForm.ColAccent;
+                lblUpdateInfo.Text = "发现新版本 " + r.Tag + "（当前 " + Application.ProductVersion + "），点击右侧「有新版本」前往下载。";
+                btnUpdate.Text = "有新版本";
+                btnUpdate.Enabled = true;
+                MainForm.StyleButton(btnUpdate, true, 190, 36);
+            }
+            else
+            {
+                _state = CheckState.UpToDate;
+                lblUpdateInfo.ForeColor = MainForm.ColOk;
+                lblUpdateInfo.Text = "当前已是最新版本（" + r.Tag + "）。";
+                btnUpdate.Text = "已是最新版";
+                btnUpdate.Enabled = true;
+                MainForm.StyleButton(btnUpdate, false, 190, 36);
+            }
+        }
+
+        private void BtnUpdate_Click(object s, EventArgs e)
+        {
+            switch (_state)
+            {
+                case CheckState.UpToDate:
+                    this.Close();               // 已是最新版 → 关闭窗口
+                    break;
+                case CheckState.HasUpdate:
+                    OpenUrl(_downloadUrl);      // 有新版本 → 打开下载链接
+                    break;
+                case CheckState.Failed:
+                    BeginCheck();               // 失败 → 重试
+                    break;
+            }
+        }
+
+        private static void OpenUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            }
+            catch
+            {
+                try { Process.Start(url); } catch { }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 检查更新：请求 GitHub 最新 Release（10 秒超时），取 tag_name 作为最新版本号。
+    /// 下载链接优先取发行版里的 .exe 附件；没有 exe 附件时回退到发行版页面。
+    /// </summary>
+    internal static class UpdateChecker
+    {
+        public const string DefaultApiUrl = "https://api.github.com/repos/rwxpc/printerIP/releases/latest";
+        private const int TimeoutMs = 10000;
+
+        public class Result
+        {
+            public bool Success;
+            public string Tag = "";
+            public string ReleaseUrl = "";
+            public string DownloadUrl = "";
+            public string Error = "";
+        }
+
+        /// <summary>GitHub API 地址；可用环境变量 PRINTERIP_UPDATE_API 覆盖（便于内网镜像 / 测试）</summary>
+        private static string ApiUrl
+        {
+            get
+            {
+                string env = Environment.GetEnvironmentVariable("PRINTERIP_UPDATE_API");
+                if (!string.IsNullOrEmpty(env)) return env.Trim();
+                return DefaultApiUrl;
+            }
+        }
+
+        public static Result CheckLatest()
+        {
+            var r = new Result();
+            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(ApiUrl);
+                req.Method = "GET";
+                req.Timeout = TimeoutMs;
+                req.ReadWriteTimeout = TimeoutMs;
+                req.UserAgent = "PrinterIpTool/" + Application.ProductVersion + " (Windows)";
+                req.Accept = "application/vnd.github+json";
+
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    string body = sr.ReadToEnd();
+                    var root = MiniJson.Parse(body) as Dictionary<string, object>;
+                    if (root == null) { r.Error = "服务器返回了无法解析的数据"; return r; }
+
+                    r.Tag = Str(root, "tag_name");
+                    r.ReleaseUrl = Str(root, "html_url");
+                    if (string.IsNullOrEmpty(r.Tag)) { r.Error = "返回数据缺少版本号 tag_name"; return r; }
+
+                    // 找发行版里的 exe 附件（本项目的 PrinterIpTool.exe）
+                    string exeUrl = "";
+                    var assets = root.ContainsKey("assets") ? root["assets"] as List<object> : null;
+                    if (assets != null)
+                    {
+                        foreach (object o in assets)
+                        {
+                            var a = o as Dictionary<string, object>;
+                            if (a == null) continue;
+                            string name = Str(a, "name");
+                            if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                            {
+                                exeUrl = Str(a, "browser_download_url");
+                                if (!string.IsNullOrEmpty(exeUrl)) break;
+                            }
+                        }
+                    }
+                    // 有 exe 附件 → 直接下 exe；没有 exe 附件 → 回退到发行版页面
+                    r.DownloadUrl = !string.IsNullOrEmpty(exeUrl) ? exeUrl : r.ReleaseUrl;
+                    r.Success = true;
+                }
+            }
+            catch (WebException wex)
+            {
+                r.Error = wex.Status == WebExceptionStatus.Timeout
+                    ? "请求超时（10 秒），请检查网络后重试"
+                    : "网络请求失败（" + wex.Status + "）";
+            }
+            catch (Exception ex)
+            {
+                r.Error = ex.Message;
+            }
+            return r;
+        }
+
+        private static string Str(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d.TryGetValue(key, out v) && v is string ? (string)v : "";
+        }
+
+        /// <summary>远程版本是否比本机版本新（逐段数值比较，1.4.9 与 1.4.9.0 视为一致）</summary>
+        public static bool IsNewer(string remoteTag, string localVersion)
+        {
+            int[] a = ParseVersion(remoteTag);
+            int[] b = ParseVersion(localVersion);
+            if (a == null || b == null) return false;
+            for (int i = 0; i < 4; i++)
+            {
+                if (a[i] != b[i]) return a[i] > b[i];
+            }
+            return false;
+        }
+
+        internal static int[] ParseVersion(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return null;
+            Match m = Regex.Match(s.Trim().TrimStart('v', 'V'), @"^\d+(\.\d+){0,3}");
+            if (!m.Success) return null;
+            string[] parts = m.Value.Split('.');
+            int[] v = new int[4];
+            for (int i = 0; i < parts.Length && i < 4; i++) int.TryParse(parts[i], out v[i]);
+            return v;
+        }
+    }
+
+    /// <summary>极简 JSON 解析器（.NET Framework 4.8 无内置 System.Text.Json，不引入额外依赖）</summary>
+    internal static class MiniJson
+    {
+        public static object Parse(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            int i = 0;
+            return ParseValue(json, ref i);
+        }
+
+        private static object ParseValue(string s, ref int i)
+        {
+            SkipWs(s, ref i);
+            if (i >= s.Length) return null;
+            char c = s[i];
+            if (c == '{') return ParseObject(s, ref i);
+            if (c == '[') return ParseArray(s, ref i);
+            if (c == '"') return ParseString(s, ref i);
+            if (c == 't') { i += 4; return true; }
+            if (c == 'f') { i += 5; return false; }
+            if (c == 'n') { i += 4; return null; }
+            return ParseNumber(s, ref i);
+        }
+
+        private static Dictionary<string, object> ParseObject(string s, ref int i)
+        {
+            var d = new Dictionary<string, object>();
+            i++; // {
+            SkipWs(s, ref i);
+            if (i < s.Length && s[i] == '}') { i++; return d; }
+            while (i < s.Length)
+            {
+                SkipWs(s, ref i);
+                if (i >= s.Length || s[i] != '"') break;
+                string key = ParseString(s, ref i);
+                SkipWs(s, ref i);
+                if (i < s.Length && s[i] == ':') i++;
+                d[key] = ParseValue(s, ref i);
+                SkipWs(s, ref i);
+                if (i < s.Length && s[i] == ',') { i++; continue; }
+                if (i < s.Length && s[i] == '}') { i++; break; }
+                break;
+            }
+            return d;
+        }
+
+        private static List<object> ParseArray(string s, ref int i)
+        {
+            var list = new List<object>();
+            i++; // [
+            SkipWs(s, ref i);
+            if (i < s.Length && s[i] == ']') { i++; return list; }
+            while (i < s.Length)
+            {
+                list.Add(ParseValue(s, ref i));
+                SkipWs(s, ref i);
+                if (i < s.Length && s[i] == ',') { i++; continue; }
+                if (i < s.Length && s[i] == ']') { i++; break; }
+                break;
+            }
+            return list;
+        }
+
+        private static string ParseString(string s, ref int i)
+        {
+            var sb = new StringBuilder();
+            i++; // opening quote
+            while (i < s.Length)
+            {
+                char c = s[i++];
+                if (c == '"') break;
+                if (c != '\\') { sb.Append(c); continue; }
+                if (i >= s.Length) break;
+                char e = s[i++];
+                switch (e)
+                {
+                    case 'n': sb.Append('\n'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case 'u':
+                        if (i + 4 <= s.Length)
+                        {
+                            int code;
+                            if (int.TryParse(s.Substring(i, 4), System.Globalization.NumberStyles.HexNumber,
+                                    System.Globalization.CultureInfo.InvariantCulture, out code))
+                                sb.Append((char)code);
+                            i += 4;
+                        }
+                        break;
+                    default: sb.Append(e); break; // \" \\ \/
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static object ParseNumber(string s, ref int i)
+        {
+            int start = i;
+            while (i < s.Length && "+-0123456789.eE".IndexOf(s[i]) >= 0) i++;
+            double d;
+            if (double.TryParse(s.Substring(start, i - start), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out d))
+                return d;
+            return null;
+        }
+
+        private static void SkipWs(string s, ref int i)
+        {
+            while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) i++;
+        }
     }
 
     public class PrinterInfo
@@ -1707,8 +2121,21 @@ namespace PrinterIpTool
     public static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            // 诊断自测：PrinterIpTool.exe --check-update <输出文件>  → 执行一次检查更新并写出结果，不显示界面
+            if (args != null && args.Length >= 2 && args[0] == "--check-update")
+            {
+                UpdateChecker.Result r = UpdateChecker.CheckLatest();
+                try
+                {
+                    File.WriteAllText(args[1],
+                        (r.Success ? "OK" : "FAIL") + "|" + r.Tag + "|" + r.DownloadUrl + "|" + r.ReleaseUrl + "|" + r.Error,
+                        Encoding.UTF8);
+                }
+                catch { }
+                return;
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
