@@ -48,7 +48,7 @@ namespace PrinterIpTool
         #region 界面布局
         private void InitializeComponent()
         {
-            const int WinW = 720;                 // 较 662 略加宽，列表可显示更长打印机名
+            const int WinW = 760;                 // 较 720 再略加宽，兼容缺失默认字体时表头/标签仍完整显示
             const int RightEdge = WinW - 32;      // 内容区右边界（窗口边框 16 + 右边距 16）
             const int ContentW = RightEdge - 16;  // 内容宽度（左边距 16）
 
@@ -60,6 +60,8 @@ namespace PrinterIpTool
             this.MinimizeBox = true;
             this.MinimumSize = this.Size;
             this.MaximumSize = this.Size;
+            // 注意：不在这里按 ClientSize 自适应列宽——FixedSingle 窗口无法拉伸，自适应会把
+            // 「打印机名称」列撑满，导致 DPI 缩放下右侧「默认」列被挤出视野；默认宽度 760 已留足余量。
             this.StartPosition = FormStartPosition.CenterScreen;
             this.Icon = LoadAppIcon();
             this.BackColor = ColBg;
@@ -152,11 +154,17 @@ namespace PrinterIpTool
             this.grid.Columns.Add("colIp", "当前 IP");
             this.grid.Columns.Add("colType", "类型");
             this.grid.Columns.Add("colDefault", "默认");
-            this.grid.Columns["colName"].Width = 300;
-            this.grid.Columns["colPort"].Width = 110;
-            this.grid.Columns["colIp"].Width = 115;
-            this.grid.Columns["colType"].Width = 90;
-            this.grid.Columns["colDefault"].Width = 52;
+            // 窄列固定足够宽度（保证 IP/端口完整显示），「打印机名称」列自动填充剩余空间，
+            // 表格正好撑满容器，不出现横向滚动条
+            this.grid.Columns["colPort"].Width = 115;
+            this.grid.Columns["colIp"].Width = 122;
+            this.grid.Columns["colType"].Width = 80;
+            this.grid.Columns["colDefault"].Width = 56;
+            this.grid.Columns["colName"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            this.grid.Columns["colName"].MinimumWidth = 180;
+            // 红色框内全部列表标签统一居中（含「打印机名称」列），内容单行不截断
+            this.grid.Columns["colName"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            this.grid.Columns["colName"].DefaultCellStyle.WrapMode = DataGridViewTriState.False;
             this.grid.Columns["colPort"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             this.grid.Columns["colIp"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             this.grid.Columns["colType"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
